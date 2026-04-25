@@ -608,6 +608,7 @@ export default function App() {
   const myBreakdown  = cpfBreakdown(mySalary, myAge);
   const parBreakdown = partner ? cpfBreakdown(partner.salary || 0, partner.age || 30) : null;
 
+
   return (
     <div style={{ fontFamily: "DM Sans, sans-serif", background: C.bg, minHeight: "100vh", paddingBottom: 60 }}>
       <style>{`
@@ -615,208 +616,55 @@ export default function App() {
         * { box-sizing: border-box; margin: 0; padding: 0; }
         input[type=number] { -moz-appearance: textfield; }
         input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+        .layout { max-width: 700px; margin: 0 auto; padding: 20px 16px 0; }
+        .two-col { display: flex; flex-direction: column; }
+        .results-col { order: 2; }
+        .inputs-col { order: 1; }
+        @media (min-width: 1000px) {
+          .layout { max-width: 1260px; padding: 24px 32px 0; }
+          .two-col { flex-direction: row; gap: 28px; align-items: flex-start; }
+          .results-col { flex: 58; order: 1; min-width: 0; }
+          .inputs-col { flex: 42; order: 2; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding-right: 2px; scrollbar-width: thin; }
+          .inputs-col::-webkit-scrollbar { width: 4px; }
+          .inputs-col::-webkit-scrollbar-track { background: transparent; }
+          .inputs-col::-webkit-scrollbar-thumb { background: #E0DDD7; border-radius: 4px; }
+        }
       `}</style>
 
-      <div style={{ background: C.dark, padding: "28px 20px 24px" }}>
-        <div style={{ maxWidth: 680, margin: "0 auto" }}>
+      <div style={{ background: C.dark, padding: "28px 32px 24px" }}>
+        <div style={{ maxWidth: 1260, margin: "0 auto" }}>
           <h1 style={{ fontFamily: "Cormorant Garamond, serif", fontSize: 30, fontWeight: 600, color: "#F7F4EF", lineHeight: 1.15, marginBottom: 8 }}>CoastFIRE Calculator</h1>
-          <p style={{ fontSize: 13, color: C.light, lineHeight: 1.6 }}>Built for Singapore — kids included, CPF-aware. Fill in your numbers below.</p>
+          <p style={{ fontSize: 13, color: C.light, lineHeight: 1.6 }}>Built for Singapore — kids included, CPF-aware.</p>
         </div>
       </div>
 
-      <div style={{ maxWidth: 680, margin: "0 auto", padding: "20px 16px 0" }}>
+      <div className="layout">
         <Explainer />
 
-        {calc && (
-          <>
-            {calc.retireTooEarly && (
-              <AlertBox color={C.red} borderColor={C.redBorder} bg={C.redFaint} icon="⚠️" title="Retirement age is earlier than your CoastFIRE age">
-                You want to retire at {retireAge}, but you won't hit CoastFIRE until age {calc.coastAge}. To fix this: increase monthly contributions, lower your retirement spending target, or push your retirement age to {calc.coastAge} or later.
-              </AlertBox>
-            )}
-            {calc.cpfFullyCovered && (
-              <AlertBox color={C.teal} borderColor={C.tealBorder} bg={C.tealFaint} icon="✅" title="CPF LIFE covers your full retirement spending">
-                Your CPF LIFE payout ({fmtMo(calc.cpfMonthly)}) already covers your target of {fmtMo(spend)}. Any investing you do is a bonus on top.
-              </AlertBox>
-            )}
-            {partner && !calc.cpfFullyCovered && (
-              <AlertBox color={C.amber} borderColor={C.amberBorder} bg={C.amberFaint} icon="ℹ️" title="How partner CPF is calculated">
-                Each partner's CPF LIFE payout is calculated separately using their own age, salary, balances, and retirement sum target, then combined as a household income floor.
-              </AlertBox>
-            )}
+        <div className="two-col">
 
-            {/* Hero numbers */}
-            <div style={{ background: calc.coasted ? C.teal : C.dark, borderRadius: 16, padding: "22px 20px", marginBottom: 12, transition: "background 0.4s" }}>
-              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans", color: "rgba(255,255,255,0.5)", marginBottom: 16 }}>
-                {calc.cpfFullyCovered ? "CPF Covers Everything" : calc.coasted ? "🎉 You've reached CoastFIRE" : "Your Numbers"}
-              </div>
-              {calc.cpfFullyCovered ? (
-                <div style={{ fontSize: 14, color: "rgba(255,255,255,0.7)", fontFamily: "DM Sans", lineHeight: 1.65 }}>
-                  Combined CPF LIFE of <strong style={{ color: "#fff" }}>{fmtMo(calc.cpfMonthly)}</strong> covers your target of <strong style={{ color: "#fff" }}>{fmtMo(spend)}</strong>.
-                </div>
-              ) : (
-                <>
-                  <Grid2>
-                    <div>
-                      <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontFamily: "DM Sans", marginBottom: 6, letterSpacing: "0.06em", textTransform: "uppercase" }}>CoastFIRE Target</div>
-                      <div style={{ fontSize: 28, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: "#fff", lineHeight: 1 }}>{fmt(calc.coast)}</div>
-                      <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 5 }}>invest this now, then stop contributing</div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontFamily: "DM Sans", marginBottom: 6, letterSpacing: "0.06em", textTransform: "uppercase" }}>Full FI Number</div>
-                      <div style={{ fontSize: 28, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: "#fff", lineHeight: 1 }}>{fmt(calc.fi)}</div>
-                      <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 5 }}>portfolio target at retirement</div>
-                    </div>
-                  </Grid2>
-                  <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", marginTop: 18, paddingTop: 16 }}>
-                    <Grid2>
-                      <div>
-                        <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontFamily: "DM Sans", marginBottom: 5, letterSpacing: "0.06em", textTransform: "uppercase" }}>
-                          {calc.coasted ? "Status" : "Gap to Coast"}
-                        </div>
-                        <div style={{ fontSize: 20, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: calc.coasted ? "#9EFCF5" : "#FF9E6D", lineHeight: 1 }}>
-                          {calc.coasted ? "Already coasted ✓" : fmt(calc.gap)}
-                        </div>
-                        {!calc.coasted && <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 4 }}>still needed in portfolio</div>}
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontFamily: "DM Sans", marginBottom: 5, letterSpacing: "0.06em", textTransform: "uppercase" }}>Coast Age</div>
-                        <div style={{ fontSize: 20, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: calc.retireTooEarly ? "#FF9E6D" : "#9EFCF5", lineHeight: 1 }}>
-                          {calc.coasted ? `Age ${calc.primary} (now)` : calc.coastAge ? `Age ${calc.coastAge}` : "Beyond projection"}
-                        </div>
-                        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 4 }}>when you can stop VWRA contributions</div>
-                      </div>
-                    </Grid2>
-                  </div>
-                </>
-              )}
-            </div>
+          {/* ── RIGHT: INPUTS (sticky) ── */}
+          <div className="inputs-col">
 
-            {/* CPF summary bar */}
-            <div style={{ background: C.tealFaint, border: `1.5px solid ${C.tealBorder}`, borderRadius: 12, padding: "16px 18px", marginBottom: 16 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: C.teal, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans", marginBottom: 6 }}>CPF at a Glance</div>
-              <div style={{ display: "grid", gridTemplateColumns: partner ? "1fr 1fr 1fr 1fr" : "1fr 1fr 1fr", gap: 12 }}>
-                {partner && <div>
-                  <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Your CPF LIFE</div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>{fmtMo(calc.myM)}</div>
-                </div>}
-                {partner && <div>
-                  <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Partner CPF LIFE</div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>{fmtMo(calc.parM)}</div>
-                </div>}
-                {!partner && <div>
-                  <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>CPF LIFE at 65</div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: C.teal, fontFamily: "DM Sans" }}>{fmtMo(calc.myM)}</div>
-                </div>}
-                <div>
-                  <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Withdrawable at 55</div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: C.blue, fontFamily: "DM Sans" }}>{fmt(calc.withdrawable55)}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Portfolio target</div>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>{fmt(calc.fi)}</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Retirement Story */}
-            <RetirementStory calc={calc} />
-
-            {/* Chart */}
-            <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 12, padding: "20px 14px 14px", marginBottom: 20 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: C.mid, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans", marginBottom: 6 }}>Portfolio vs Coast Target</div>
-              <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", marginBottom: 16, lineHeight: 1.5 }}>
-                Teal area = your portfolio growing over time. Amber dashed line = minimum needed at each age to coast to your FI number. Dips in the teal line are education costs hitting the portfolio.
-              </div>
-              <ResponsiveContainer width="100%" height={220}>
-                <ComposedChart data={calc.chart} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F0EDE7" />
-                  <XAxis dataKey="age" tick={{ fontSize: 10, fontFamily: "DM Sans", fill: C.mid }} tickLine={false} axisLine={false} />
-                  <YAxis tickFormatter={v => fmt(v)} tick={{ fontSize: 9, fontFamily: "DM Sans", fill: C.mid }} tickLine={false} axisLine={false} width={52} />
-                  <Tooltip content={<ChartTip />} />
-                  <Area type="monotone" dataKey="portfolio" name="Portfolio" stroke={C.teal} fill={C.tealFaint} strokeWidth={2.5} dot={false} />
-                  <Line type="monotone" dataKey="target" name="Coast Target" stroke={C.amber} strokeWidth={2} strokeDasharray="5 3" dot={false} />
-                  {calc.coastAge && (
-                    <ReferenceLine x={calc.coastAge} stroke={C.teal} strokeDasharray="4 3"
-                      label={{ value: "Coast ✓", position: "top", fontSize: 10, fill: C.teal, fontFamily: "DM Sans" }}
-                    />
-                  )}
-                  {calc.edus.map((e, i) => e.yr > 0 && (
-                    <ReferenceLine key={i} x={calc.primary + e.yr} stroke={C.amber} strokeDasharray="2 4" opacity={0.5}
-                      label={{ value: "Uni", position: "insideTopRight", fontSize: 9, fill: C.amber, fontFamily: "DM Sans" }}
-                    />
-                  ))}
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          </>
-        )}
-
-        {/* Inputs */}
-        <Card title="About You" accent={C.teal}>
-          <Grid2>
-            <Field label="Your Age"><Age value={myAge} onChange={setMyAge} /></Field>
-            <Field label="Target Retirement Age" hint="When you want to stop working. CPF LIFE always starts at 65.">
-              <Age value={retireAge} onChange={setRetireAge} />
-            </Field>
-          </Grid2>
-        </Card>
-
-        <Card title="CPF Balances" subtitle="Log into cpf.gov.sg → My Statement for exact figures. For OA, exclude any amount pledged to your mortgage." accent="#14A7AD">
-          <div style={{ fontSize: 12, fontWeight: 600, color: C.mid, fontFamily: "DM Sans", marginBottom: 10 }}>Your CPF — Age {myAge}</div>
-          <Field label="Monthly Gross Salary" hint="Used to project CPF contributions between now and age 55. Capped at S$8,000. Both your share and your employer's share are included.">
-            <Num value={mySalary} onChange={setMySalary} step={500} min={0} />
-          </Field>
-          {mySalary > 0 && (
-            <div style={{ background: C.tealFaint, border: `1px solid ${C.tealBorder}`, borderRadius: 8, padding: "12px 14px", marginBottom: 16, marginTop: -8 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: C.teal, fontFamily: "DM Sans", marginBottom: 8, letterSpacing: "0.06em", textTransform: "uppercase" }}>Monthly CPF breakdown — Age {myAge}</div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 8 }}>
-                {[
-                  { label: "Total", value: myBreakdown.total, note: "you + employer" },
-                  { label: "→ OA", value: myBreakdown.oa, note: "2.5% p.a." },
-                  { label: "→ SA", value: myBreakdown.sa, note: "4% p.a. ★" },
-                  { label: "→ Medisave", value: myBreakdown.ma, note: "healthcare" },
-                ].map((r, i) => (
-                  <div key={i} style={{ textAlign: "center" }}>
-                    <div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>{r.label}</div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: i === 2 ? C.teal : C.dark, fontFamily: "DM Sans" }}>S${r.value.toLocaleString()}</div>
-                    <div style={{ fontSize: 10, color: C.light, fontFamily: "DM Sans", marginTop: 2 }}>{r.note}</div>
-                  </div>
-                ))}
-              </div>
-              <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginTop: 10, lineHeight: 1.55, paddingTop: 8, borderTop: `1px solid ${C.tealBorder}` }}>
-                SA (★) feeds your CPF LIFE payout at 65. OA fills the gap if SA doesn't reach your retirement sum target. Medisave is ring-fenced for healthcare and excluded from this calculation.
-              </div>
-            </div>
-          )}
-          <Grid2>
-            <Field label="SA Balance" hint="Earns 4% p.a. until age 55, then transfers to your RA."><Num value={mySA} onChange={setMySA} step={5000} /></Field>
-            <Field label="OA Balance" hint="Earns 2.5% p.a. Exclude any amount pledged to your HDB mortgage."><Num value={myOA} onChange={setMyOA} step={5000} /></Field>
-          </Grid2>
-          <Field label="Retirement Sum Target" hint="Determines how much is ring-fenced for CPF LIFE at 55 and how large your monthly payout will be.">
-            <RsPicker value={myRs} onChange={setMyRs} />
-          </Field>
-          <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6, background: C.tealFaint, borderRadius: 8, padding: "10px 14px", marginTop: 4 }}>
-            {rsDesc[myRs]}
-          </div>
-
-          {partner && (
-            <div style={{ marginTop: 20, paddingTop: 20, borderTop: `1.5px solid ${C.border}` }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: C.mid, fontFamily: "DM Sans" }}>Partner — Age {partner.age}</div>
-                <RemoveButton onClick={removePartner} />
-              </div>
-              <Grid2>
-                <Field label="Partner's Age"><Age value={partner.age} onChange={v => editPartner("age", v)} /></Field>
-                <Field label="Partner's Monthly Salary" hint="Employee + employer CPF included.">
-                  <Num value={partner.salary || 0} onChange={v => editPartner("salary", v)} step={500} />
+            <Card title="About You" accent={C.teal}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
+                <Field label="Your Age"><Age value={myAge} onChange={setMyAge} /></Field>
+                <Field label="Target Retirement Age" hint="When you want to stop working. CPF LIFE always starts at 65.">
+                  <Age value={retireAge} onChange={setRetireAge} />
                 </Field>
-              </Grid2>
-              {(partner.salary || 0) > 0 && parBreakdown && (
+              </div>
+            </Card>
+
+            <Card title="CPF Balances" subtitle="Log into cpf.gov.sg → My Statement for exact figures. For OA, exclude any amount pledged to your mortgage." accent="#14A7AD">
+              <div style={{ fontSize: 12, fontWeight: 600, color: C.mid, fontFamily: "DM Sans", marginBottom: 10 }}>Your CPF — Age {myAge}</div>
+              <Field label="Monthly Gross Salary" hint="Used to project CPF contributions between now and age 55. Capped at S$8,000. Both your share and your employer's share are included.">
+                <Num value={mySalary} onChange={setMySalary} step={500} min={0} />
+              </Field>
+              {mySalary > 0 && (
                 <div style={{ background: C.tealFaint, border: `1px solid ${C.tealBorder}`, borderRadius: 8, padding: "12px 14px", marginBottom: 16, marginTop: -8 }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: C.teal, fontFamily: "DM Sans", marginBottom: 8, letterSpacing: "0.06em", textTransform: "uppercase" }}>Partner's CPF breakdown — Age {partner.age}</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: C.teal, fontFamily: "DM Sans", marginBottom: 8, letterSpacing: "0.06em", textTransform: "uppercase" }}>Monthly CPF — Age {myAge}</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 8 }}>
-                    {[{ label: "Total", value: parBreakdown.total, note: "you + employer" }, { label: "→ OA", value: parBreakdown.oa, note: "2.5% p.a." }, { label: "→ SA", value: parBreakdown.sa, note: "4% p.a. ★" }, { label: "→ Medisave", value: parBreakdown.ma, note: "healthcare" }].map((r, i) => (
+                    {[{ label: "Total", value: myBreakdown.total, note: "you + employer" }, { label: "→ OA", value: myBreakdown.oa, note: "2.5% p.a." }, { label: "→ SA", value: myBreakdown.sa, note: "4% p.a. ★" }, { label: "→ Medisave", value: myBreakdown.ma, note: "healthcare" }].map((r, i) => (
                       <div key={i} style={{ textAlign: "center" }}>
                         <div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>{r.label}</div>
                         <div style={{ fontSize: 14, fontWeight: 700, color: i === 2 ? C.teal : C.dark, fontFamily: "DM Sans" }}>S${r.value.toLocaleString()}</div>
@@ -824,126 +672,260 @@ export default function App() {
                       </div>
                     ))}
                   </div>
+                  <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginTop: 10, lineHeight: 1.55, paddingTop: 8, borderTop: `1px solid ${C.tealBorder}` }}>
+                    SA (★) feeds your CPF LIFE payout. OA fills the gap if SA doesn't reach your retirement sum. Medisave excluded.
+                  </div>
                 </div>
               )}
-              <Grid2>
-                <Field label="SA Balance" hint="4% p.a. until 55"><Num value={partner.sa} onChange={v => editPartner("sa", v)} step={5000} /></Field>
-                <Field label="OA Balance" hint="2.5% p.a."><Num value={partner.oa} onChange={v => editPartner("oa", v)} step={5000} /></Field>
-              </Grid2>
-              <Field label="Partner's Retirement Sum Target">
-                <RsPicker value={partner.rs || "frs"} onChange={v => editPartner("rs", v)} />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
+                <Field label="SA Balance" hint="Earns 4% p.a. until age 55, then transfers to your RA."><Num value={mySA} onChange={setMySA} step={5000} /></Field>
+                <Field label="OA Balance" hint="Earns 2.5% p.a. Exclude any amount pledged to your HDB mortgage."><Num value={myOA} onChange={setMyOA} step={5000} /></Field>
+              </div>
+              <Field label="Retirement Sum Target" hint="Determines how much is ring-fenced for CPF LIFE at 55 and how large your monthly payout will be.">
+                <RsPicker value={myRs} onChange={setMyRs} />
               </Field>
               <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6, background: C.tealFaint, borderRadius: 8, padding: "10px 14px", marginTop: 4 }}>
-                {rsDesc[partner.rs || "frs"]}
+                {rsDesc[myRs]}
               </div>
-            </div>
-          )}
-          {!partner && <div style={{ marginTop: 8 }}><DashedButton onClick={addPartner}>+ Add a partner</DashedButton></div>}
-        </Card>
-
-        <Card title="Your Portfolio" accent={C.teal}>
-          <Grid2>
-            <Field label="Current Invested Assets" hint="ETFs, stocks, other investments. Do not include CPF or property."><Num value={assets} onChange={setAssets} step={5000} /></Field>
-            <Field label="Monthly Contributions" hint="What you put into your portfolio each month — separate from CPF."><Num value={contrib} onChange={setContrib} step={500} /></Field>
-          </Grid2>
-          <Field label={partner ? "Household Spending in Retirement" : "Monthly Spending in Retirement"} hint="How much you want to spend per month in retirement, in today's dollars.">
-            <Num value={spend} onChange={setSpend} step={500} />
-          </Field>
-          <Grid3>
-            <Field label="Expected Return" hint="Historical global equities ~7–10% nominal."><Num value={ret} onChange={setRet} prefix="%" step={0.5} min={1} max={20} /></Field>
-            <Field label="Inflation" hint="Singapore long-run average ~2–3%."><Num value={inf} onChange={setInf} prefix="%" step={0.5} min={0} max={10} /></Field>
-            <Field label="Safe Withdrawal" hint="4% is the widely-cited sustainable rate."><Num value={swr} onChange={setSwr} prefix="%" step={0.5} min={1} max={10} /></Field>
-          </Grid3>
-        </Card>
-
-        <Card title="Kids & Education" subtitle="Costs are in today's SGD. Education-specific inflation is applied based on destination — overseas degrees inflate faster than general CPI." accent={C.amber}>
-          {kids.map((k, i) => {
-            const countryData = UNI_DATA[k.country] || UNI_DATA.singapore;
-            const fieldData = countryData.fields[k.field] || Object.values(countryData.fields)[0];
-            const baseCost = k.customCost != null ? k.customCost : fieldData.cost;
-            const yrsToUni = Math.max(0, k.uniAge - k.age);
-            const inflatedCost = Math.round(baseCost * Math.pow(1 + countryData.eduInflation, yrsToUni));
-            return (
-              <div key={i} style={{ background: C.bg, borderRadius: 12, padding: "16px", marginBottom: 12 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>Child {i + 1}</div>
-                  <RemoveButton onClick={() => removeKid(i)} />
-                </div>
-                <Grid2>
-                  <Field label="Current Age">
-                    <Age value={k.age} onChange={v => editKid(i, "age", v)} min={0} max={25} />
-                  </Field>
-                  <Field label="Uni Start Age" hint="18–21 depending on pathway">
-                    <Age value={k.uniAge} onChange={v => editKid(i, "uniAge", v)} min={17} max={25} />
-                  </Field>
-                </Grid2>
-
-                {/* Country picker */}
-                <Field label="Country">
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                    {Object.entries(UNI_DATA).map(([key, val]) => (
-                      <button key={key} onClick={() => { editKid(i, "country", key); editKid(i, "customCost", null); }}
-                        style={{ padding: "9px 10px", borderRadius: 8, border: `1.5px solid ${k.country === key ? C.amber : C.border}`, background: k.country === key ? C.amberFaint : C.white, cursor: "pointer", fontSize: 12, fontWeight: k.country === key ? 700 : 400, fontFamily: "DM Sans", color: k.country === key ? C.amber : C.dark, textAlign: "left", transition: "all 0.15s" }}>
-                        {val.label}
-                      </button>
-                    ))}
+              {partner && (
+                <div style={{ marginTop: 20, paddingTop: 20, borderTop: `1.5px solid ${C.border}` }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: C.mid, fontFamily: "DM Sans" }}>Partner — Age {partner.age}</div>
+                    <RemoveButton onClick={removePartner} />
                   </div>
-                </Field>
-
-                {/* Field of study picker */}
-                <Field label="Field of Study">
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                    {Object.entries(countryData.fields).map(([key, val]) => (
-                      <button key={key} onClick={() => { editKid(i, "field", key); editKid(i, "customCost", null); }}
-                        style={{ padding: "9px 10px", borderRadius: 8, border: `1.5px solid ${k.field === key ? C.amber : C.border}`, background: k.field === key ? C.amberFaint : C.white, cursor: "pointer", fontSize: 12, fontWeight: k.field === key ? 700 : 400, fontFamily: "DM Sans", color: k.field === key ? C.amber : C.dark, textAlign: "left", transition: "all 0.15s" }}>
-                        {val.label}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
-
-                {/* Cost summary + override */}
-                <div style={{ background: C.white, borderRadius: 10, padding: "12px 14px", border: `1.5px solid ${C.amberBorder}` }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 10 }}>
-                    <div>
-                      <div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Base cost today</div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>{fmt(baseCost)}</div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Edu inflation</div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: C.amber, fontFamily: "DM Sans" }}>{(countryData.eduInflation * 100).toFixed(1)}% p.a.</div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Cost at uni start</div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: C.red, fontFamily: "DM Sans" }}>{fmt(inflatedCost)}</div>
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.55, marginBottom: 10 }}>
-                    <span style={{ fontWeight: 600, color: C.dark }}>{countryData.livingNote}</span> {countryData.label} degrees inflate at {(countryData.eduInflation * 100).toFixed(1)}% p.a. In {yrsToUni} year{yrsToUni !== 1 ? "s" : ""}, today's {fmt(baseCost)} becomes <strong style={{ color: C.red }}>{fmt(inflatedCost)}</strong> when your child starts university.
-                  </div>
-                  <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
-                    <Field label="Override cost (optional)" hint="Leave blank to use the estimated figure above. Enter a custom total if you have a specific school in mind.">
-                      <Num
-                        value={k.customCost != null ? k.customCost : baseCost}
-                        onChange={v => editKid(i, "customCost", v)}
-                        step={5000}
-                      />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
+                    <Field label="Partner's Age"><Age value={partner.age} onChange={v => editPartner("age", v)} /></Field>
+                    <Field label="Partner's Monthly Salary" hint="Employee + employer CPF included.">
+                      <Num value={partner.salary || 0} onChange={v => editPartner("salary", v)} step={500} />
                     </Field>
-                    {k.customCost != null && (
-                      <button onClick={() => editKid(i, "customCost", null)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, color: C.teal, fontFamily: "DM Sans", padding: 0 }}>
-                        ↩ Reset to estimated figure
-                      </button>
-                    )}
+                  </div>
+                  {(partner.salary || 0) > 0 && parBreakdown && (
+                    <div style={{ background: C.tealFaint, border: `1px solid ${C.tealBorder}`, borderRadius: 8, padding: "12px 14px", marginBottom: 16 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: C.teal, fontFamily: "DM Sans", marginBottom: 8, letterSpacing: "0.06em", textTransform: "uppercase" }}>Partner's CPF — Age {partner.age}</div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 8 }}>
+                        {[{ label: "Total", value: parBreakdown.total, note: "you + employer" }, { label: "→ OA", value: parBreakdown.oa, note: "2.5% p.a." }, { label: "→ SA", value: parBreakdown.sa, note: "4% p.a. ★" }, { label: "→ Medisave", value: parBreakdown.ma, note: "healthcare" }].map((r, i) => (
+                          <div key={i} style={{ textAlign: "center" }}>
+                            <div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>{r.label}</div>
+                            <div style={{ fontSize: 14, fontWeight: 700, color: i === 2 ? C.teal : C.dark, fontFamily: "DM Sans" }}>S${r.value.toLocaleString()}</div>
+                            <div style={{ fontSize: 10, color: C.light, fontFamily: "DM Sans", marginTop: 2 }}>{r.note}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
+                    <Field label="SA Balance" hint="4% p.a. until 55"><Num value={partner.sa} onChange={v => editPartner("sa", v)} step={5000} /></Field>
+                    <Field label="OA Balance" hint="2.5% p.a."><Num value={partner.oa} onChange={v => editPartner("oa", v)} step={5000} /></Field>
+                  </div>
+                  <Field label="Partner's Retirement Sum Target">
+                    <RsPicker value={partner.rs || "frs"} onChange={v => editPartner("rs", v)} />
+                  </Field>
+                  <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6, background: C.tealFaint, borderRadius: 8, padding: "10px 14px", marginTop: 4 }}>
+                    {rsDesc[partner.rs || "frs"]}
                   </div>
                 </div>
-              </div>
-            );
-          })}
-          <DashedButton onClick={addKid} color={C.amber}>+ Add a child</DashedButton>
-        </Card>
+              )}
+              {!partner && <div style={{ marginTop: 8 }}><DashedButton onClick={addPartner}>+ Add a partner</DashedButton></div>}
+            </Card>
 
-        <div style={{ fontSize: 11, color: C.light, textAlign: "center", lineHeight: 1.8, fontFamily: "DM Sans", padding: "4px 8px" }}>
-          For educational purposes only. CPF LIFE estimates use 2026 figures (FRS: S$220,400). SA contributions modelled by age bracket until 55. Withdrawable amounts include the unconditional S$5,000 at 55. Actual payouts will differ. Not financial advice.
+            <Card title="Your Portfolio" accent={C.teal}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
+                <Field label="Current Invested Assets" hint="ETFs, stocks, other investments. Not CPF or property."><Num value={assets} onChange={setAssets} step={5000} /></Field>
+                <Field label="Monthly Contributions" hint="What you put into your portfolio each month — separate from CPF."><Num value={contrib} onChange={setContrib} step={500} /></Field>
+              </div>
+              <Field label={partner ? "Household Spending in Retirement" : "Monthly Spending in Retirement"} hint="How much you want to spend per month in retirement, in today's dollars.">
+                <Num value={spend} onChange={setSpend} step={500} />
+              </Field>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, alignItems: "end" }}>
+                <Field label="Expected Return" hint="Historical global equities ~7–10% nominal."><Num value={ret} onChange={setRet} prefix="%" step={0.5} min={1} max={20} /></Field>
+                <Field label="Inflation" hint="Singapore long-run average ~2–3%."><Num value={inf} onChange={setInf} prefix="%" step={0.5} min={0} max={10} /></Field>
+                <Field label="Safe Withdrawal" hint="4% is the widely-cited sustainable rate."><Num value={swr} onChange={setSwr} prefix="%" step={0.5} min={1} max={10} /></Field>
+              </div>
+            </Card>
+
+            <Card title="Kids & Education" subtitle="Costs in today's SGD. Education inflation applied by destination." accent={C.amber}>
+              {kids.map((k, i) => {
+                const countryData = UNI_DATA[k.country] || UNI_DATA.singapore;
+                const fieldData = countryData.fields[k.field] || Object.values(countryData.fields)[0];
+                const baseCost = k.customCost != null ? k.customCost : fieldData.cost;
+                const yrsToUni = Math.max(0, k.uniAge - k.age);
+                const inflatedCost = Math.round(baseCost * Math.pow(1 + countryData.eduInflation, yrsToUni));
+                return (
+                  <div key={i} style={{ background: C.bg, borderRadius: 12, padding: "16px", marginBottom: 12 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>Child {i + 1}</div>
+                      <RemoveButton onClick={() => removeKid(i)} />
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
+                      <Field label="Current Age"><Age value={k.age} onChange={v => editKid(i, "age", v)} min={0} max={25} /></Field>
+                      <Field label="Uni Start Age" hint="18–21 depending on pathway"><Age value={k.uniAge} onChange={v => editKid(i, "uniAge", v)} min={17} max={25} /></Field>
+                    </div>
+                    <Field label="Country">
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                        {Object.entries(UNI_DATA).map(([key, val]) => (
+                          <button key={key} onClick={() => { editKid(i, "country", key); editKid(i, "customCost", null); }}
+                            style={{ padding: "9px 10px", borderRadius: 8, border: `1.5px solid ${k.country === key ? C.amber : C.border}`, background: k.country === key ? C.amberFaint : C.white, cursor: "pointer", fontSize: 12, fontWeight: k.country === key ? 700 : 400, fontFamily: "DM Sans", color: k.country === key ? C.amber : C.dark, textAlign: "left", transition: "all 0.15s" }}>
+                            {val.label}
+                          </button>
+                        ))}
+                      </div>
+                    </Field>
+                    <Field label="Field of Study">
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                        {Object.entries(countryData.fields).map(([key, val]) => (
+                          <button key={key} onClick={() => { editKid(i, "field", key); editKid(i, "customCost", null); }}
+                            style={{ padding: "9px 10px", borderRadius: 8, border: `1.5px solid ${k.field === key ? C.amber : C.border}`, background: k.field === key ? C.amberFaint : C.white, cursor: "pointer", fontSize: 12, fontWeight: k.field === key ? 700 : 400, fontFamily: "DM Sans", color: k.field === key ? C.amber : C.dark, textAlign: "left", transition: "all 0.15s" }}>
+                            {val.label}
+                          </button>
+                        ))}
+                      </div>
+                    </Field>
+                    <div style={{ background: C.white, borderRadius: 10, padding: "12px 14px", border: `1.5px solid ${C.amberBorder}` }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 10 }}>
+                        <div><div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Base cost today</div><div style={{ fontSize: 14, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>{fmt(baseCost)}</div></div>
+                        <div><div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Edu inflation</div><div style={{ fontSize: 14, fontWeight: 700, color: C.amber, fontFamily: "DM Sans" }}>{(countryData.eduInflation * 100).toFixed(1)}% p.a.</div></div>
+                        <div><div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Cost at uni start</div><div style={{ fontSize: 14, fontWeight: 700, color: C.red, fontFamily: "DM Sans" }}>{fmt(inflatedCost)}</div></div>
+                      </div>
+                      <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.55, marginBottom: 10 }}>
+                        <span style={{ fontWeight: 600, color: C.dark }}>{countryData.livingNote}</span> {countryData.label} degrees inflate at {(countryData.eduInflation * 100).toFixed(1)}% p.a. In {yrsToUni} year{yrsToUni !== 1 ? "s" : ""}, today's {fmt(baseCost)} becomes <strong style={{ color: C.red }}>{fmt(inflatedCost)}</strong>.
+                      </div>
+                      <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
+                        <Field label="Override cost (optional)" hint="Leave blank to use the estimate above.">
+                          <Num value={k.customCost != null ? k.customCost : baseCost} onChange={v => editKid(i, "customCost", v)} step={5000} />
+                        </Field>
+                        {k.customCost != null && (
+                          <button onClick={() => editKid(i, "customCost", null)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, color: C.teal, fontFamily: "DM Sans", padding: 0 }}>
+                            ↩ Reset to estimate
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <DashedButton onClick={addKid} color={C.amber}>+ Add a child</DashedButton>
+            </Card>
+
+            <div style={{ fontSize: 11, color: C.light, textAlign: "center", lineHeight: 1.8, fontFamily: "DM Sans", padding: "4px 8px 20px" }}>
+              For educational purposes only. CPF LIFE estimates use 2026 figures (FRS: S$220,400). SA contributions modelled by age bracket until 55. Withdrawable amounts include the unconditional S$5,000 at 55. Actual payouts will differ. Not financial advice.
+            </div>
+          </div>
+
+          {/* ── LEFT: RESULTS ── */}
+          <div className="results-col">
+            {!calc && (
+              <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 12, padding: "32px 24px", textAlign: "center", marginBottom: 16 }}>
+                <div style={{ fontSize: 28, marginBottom: 12 }}>📊</div>
+                <div style={{ fontSize: 14, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.65 }}>Fill in your numbers on the right and your retirement projection will appear here.</div>
+              </div>
+            )}
+            {calc && (
+              <>
+                {calc.retireTooEarly && (
+                  <AlertBox color={C.red} borderColor={C.redBorder} bg={C.redFaint} icon="⚠️" title="Retirement age is earlier than your CoastFIRE age">
+                    You want to retire at {retireAge}, but you won't hit CoastFIRE until age {calc.coastAge}. To fix this: increase monthly contributions, lower your spending target, or push your retirement age to {calc.coastAge} or later.
+                  </AlertBox>
+                )}
+                {calc.cpfFullyCovered && (
+                  <AlertBox color={C.teal} borderColor={C.tealBorder} bg={C.tealFaint} icon="✅" title="CPF LIFE covers your full retirement spending">
+                    Your CPF LIFE payout ({fmtMo(calc.cpfMonthly)}) already covers your target of {fmtMo(spend)}. Any investing you do is a bonus on top.
+                  </AlertBox>
+                )}
+                {partner && !calc.cpfFullyCovered && (
+                  <AlertBox color={C.amber} borderColor={C.amberBorder} bg={C.amberFaint} icon="ℹ️" title="How partner CPF is calculated">
+                    Each partner's CPF LIFE payout is calculated separately and combined as a household income floor.
+                  </AlertBox>
+                )}
+
+                <div style={{ background: calc.coasted ? C.teal : C.dark, borderRadius: 16, padding: "22px 20px", marginBottom: 12, transition: "background 0.4s" }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans", color: "rgba(255,255,255,0.5)", marginBottom: 16 }}>
+                    {calc.cpfFullyCovered ? "CPF Covers Everything" : calc.coasted ? "🎉 You've reached CoastFIRE" : "Your Numbers"}
+                  </div>
+                  {calc.cpfFullyCovered ? (
+                    <div style={{ fontSize: 14, color: "rgba(255,255,255,0.7)", fontFamily: "DM Sans", lineHeight: 1.65 }}>
+                      Combined CPF LIFE of <strong style={{ color: "#fff" }}>{fmtMo(calc.cpfMonthly)}</strong> covers your target of <strong style={{ color: "#fff" }}>{fmtMo(spend)}</strong>.
+                    </div>
+                  ) : (
+                    <>
+                      <Grid2>
+                        <div>
+                          <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontFamily: "DM Sans", marginBottom: 6, letterSpacing: "0.06em", textTransform: "uppercase" }}>CoastFIRE Target</div>
+                          <div style={{ fontSize: 28, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: "#fff", lineHeight: 1 }}>{fmt(calc.coast)}</div>
+                          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 5 }}>invest this now, then stop contributing</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontFamily: "DM Sans", marginBottom: 6, letterSpacing: "0.06em", textTransform: "uppercase" }}>Full FI Number</div>
+                          <div style={{ fontSize: 28, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: "#fff", lineHeight: 1 }}>{fmt(calc.fi)}</div>
+                          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 5 }}>portfolio target at retirement</div>
+                        </div>
+                      </Grid2>
+                      <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", marginTop: 18, paddingTop: 16 }}>
+                        <Grid2>
+                          <div>
+                            <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontFamily: "DM Sans", marginBottom: 5, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                              {calc.coasted ? "Status" : "Gap to Coast"}
+                            </div>
+                            <div style={{ fontSize: 20, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: calc.coasted ? "#9EFCF5" : "#FF9E6D", lineHeight: 1 }}>
+                              {calc.coasted ? "Already coasted ✓" : fmt(calc.gap)}
+                            </div>
+                            {!calc.coasted && <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 4 }}>still needed in portfolio</div>}
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)", fontFamily: "DM Sans", marginBottom: 5, letterSpacing: "0.06em", textTransform: "uppercase" }}>Coast Age</div>
+                            <div style={{ fontSize: 20, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: calc.retireTooEarly ? "#FF9E6D" : "#9EFCF5", lineHeight: 1 }}>
+                              {calc.coasted ? `Age ${calc.primary} (now)` : calc.coastAge ? `Age ${calc.coastAge}` : "Beyond projection"}
+                            </div>
+                            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 4 }}>when you can stop VWRA contributions</div>
+                          </div>
+                        </Grid2>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div style={{ background: C.tealFaint, border: `1.5px solid ${C.tealBorder}`, borderRadius: 12, padding: "16px 18px", marginBottom: 16 }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: C.teal, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans", marginBottom: 12 }}>CPF at a Glance</div>
+                  <div style={{ display: "grid", gridTemplateColumns: partner ? "1fr 1fr 1fr 1fr" : "1fr 1fr 1fr", gap: 12 }}>
+                    {partner && <div><div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Your CPF LIFE</div><div style={{ fontSize: 15, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>{fmtMo(calc.myM)}</div></div>}
+                    {partner && <div><div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Partner CPF LIFE</div><div style={{ fontSize: 15, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>{fmtMo(calc.parM)}</div></div>}
+                    {!partner && <div><div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>CPF LIFE at 65</div><div style={{ fontSize: 15, fontWeight: 700, color: C.teal, fontFamily: "DM Sans" }}>{fmtMo(calc.myM)}</div></div>}
+                    <div><div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Withdrawable at 55</div><div style={{ fontSize: 15, fontWeight: 700, color: C.blue, fontFamily: "DM Sans" }}>{fmt(calc.withdrawable55)}</div></div>
+                    <div><div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", marginBottom: 3 }}>Portfolio target</div><div style={{ fontSize: 15, fontWeight: 700, color: C.dark, fontFamily: "DM Sans" }}>{fmt(calc.fi)}</div></div>
+                  </div>
+                </div>
+
+                <RetirementStory calc={calc} />
+
+                <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 12, padding: "20px 14px 14px", marginBottom: 20 }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: C.mid, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans", marginBottom: 6 }}>Portfolio vs Coast Target</div>
+                  <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", marginBottom: 16, lineHeight: 1.5 }}>
+                    Teal area = your portfolio. Amber dashed line = minimum needed at each age to coast to your FI number. Dips are education costs hitting the portfolio.
+                  </div>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <ComposedChart data={calc.chart} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#F0EDE7" />
+                      <XAxis dataKey="age" tick={{ fontSize: 10, fontFamily: "DM Sans", fill: C.mid }} tickLine={false} axisLine={false} />
+                      <YAxis tickFormatter={v => fmt(v)} tick={{ fontSize: 9, fontFamily: "DM Sans", fill: C.mid }} tickLine={false} axisLine={false} width={52} />
+                      <Tooltip content={<ChartTip />} />
+                      <Area type="monotone" dataKey="portfolio" name="Portfolio" stroke={C.teal} fill={C.tealFaint} strokeWidth={2.5} dot={false} />
+                      <Line type="monotone" dataKey="target" name="Coast Target" stroke={C.amber} strokeWidth={2} strokeDasharray="5 3" dot={false} />
+                      {calc.coastAge && (
+                        <ReferenceLine x={calc.coastAge} stroke={C.teal} strokeDasharray="4 3"
+                          label={{ value: "Coast ✓", position: "top", fontSize: 10, fill: C.teal, fontFamily: "DM Sans" }}
+                        />
+                      )}
+                      {calc.edus.map((e, i) => e.yr > 0 && (
+                        <ReferenceLine key={i} x={calc.primary + e.yr} stroke={C.amber} strokeDasharray="2 4" opacity={0.5}
+                          label={{ value: "Uni", position: "insideTopRight", fontSize: 9, fill: C.amber, fontFamily: "DM Sans" }}
+                        />
+                      ))}
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+              </>
+            )}
+          </div>
+
         </div>
       </div>
     </div>
