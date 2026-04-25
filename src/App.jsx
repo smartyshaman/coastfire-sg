@@ -101,8 +101,35 @@ const FRS_GR   = 0.035;
 const CPF_OA   = 0.025;
 const CPF_SA   = 0.04;
 const CPF_RA   = 0.04;
-const LIFE_R   = 0.088;
 const WAGE_CAP = 8000;
+
+// CPF LIFE Standard Plan — reference payouts from CPF Board (2026 cohort, age 65)
+// Source: cpf.gov.sg — for members turning 55 in 2026
+// BRS $110,200 → $950/mo | FRS $220,400 → $1,780/mo | ERS $440,800 → $3,440/mo
+// We interpolate between these known points rather than using a single rate,
+// because the implied payout rate varies across tiers (6.3–7.0%).
+// For future cohorts we scale by (their FRS / 2026 FRS) since payouts grow with the FRS.
+const LIFE_REF = [
+  { ra55: 0,      payout: 0    },
+  { ra55: 110200, payout: 950  },  // BRS 2026
+  { ra55: 220400, payout: 1780 },  // FRS 2026
+  { ra55: 440800, payout: 3440 },  // ERS 2026
+];
+
+function interpolateLifePayout(ra55_2026equiv) {
+  if (ra55_2026equiv <= 0) return 0;
+  const pts = LIFE_REF;
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (ra55_2026equiv <= pts[i + 1].ra55) {
+      const t = (ra55_2026equiv - pts[i].ra55) / (pts[i + 1].ra55 - pts[i].ra55);
+      return pts[i].payout + t * (pts[i + 1].payout - pts[i].payout);
+    }
+  }
+  // Above ERS: extrapolate from last segment
+  const n = pts.length - 1;
+  const slope = (pts[n].payout - pts[n-1].payout) / (pts[n].ra55 - pts[n-1].ra55);
+  return pts[n].payout + slope * (ra55_2026equiv - pts[n].ra55);
+}
 
 function saAllocRate(age) {
   if (age < 36)  return 0.06;
@@ -158,11 +185,15 @@ function cpfFullProjection(sa0, oa0, age, monthlySalary, rs = "frs") {
   const rsTarget = rs === "brs" ? frs55 / 2 : rs === "ers" ? frs55 * 2 : frs55;
 
   const ra55 = Math.min(sa55 + oa55, rsTarget);
-  const withdrawable55 = Math.max(0, sa55 + oa55 - rsTarget) + 5000; // +$5k unconditional
-  const ra65 = ra55 * Math.pow(1 + CPF_RA, 10);
-  const monthlyPayout = (ra65 * LIFE_R) / 12;
+  const withdrawable55 = Math.max(0, sa55 + oa55 - rsTarget) + 5000;
 
-  return { sa55, oa55, frs55, ra55, withdrawable55, ra65, monthlyPayout, rsTarget };
+  // Convert ra55 to 2026 FRS equivalent, interpolate payout, then scale to future cohort.
+  // Payouts grow in proportion with the FRS over time (cost of living adjustment).
+  const ra55_2026equiv = ra55 * (FRS_2026 / frs55);
+  const scaleFactor = frs55 / FRS_2026;
+  const monthlyPayout = interpolateLifePayout(ra55_2026equiv) * scaleFactor;
+
+  return { sa55, oa55, frs55, ra55, withdrawable55, monthlyPayout, rsTarget };
 }
 
 function cpfLifeMonthly(sa0, oa0, age, monthlySalary, rs = "frs") {
@@ -325,7 +356,7 @@ function RetirementStory({ calc }) {
             Continue putting <strong>{fmtMo(contrib)}</strong> into your investment portfolio each month. You need <strong>{fmt(gap)}</strong> more to hit your CoastFIRE number of <strong>{fmt(coast)}</strong>.
           </div>
           <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6, background: C.white, borderRadius: 8, padding: "10px 12px" }}>
-            💡 CPF contributions from your salary also continue automatically — your employer and you are together putting <strong>S${Math.round(Math.min(calc.mySalary, WAGE_CAP) * totalCpfRate(myAge)).toLocaleString()}/mo</strong> into CPF regardless of what you do with your VWRA investments.
+            💡 CPF contributions from your salary also continue automatically — your employer and you are together putting <strong>S${Math.round(Math.min(calc.mySalary, WAGE_CAP) * totalCpfRate(myAge)).toLocaleString()}/mo</strong> into CPF regardless of what you do with your investments.
           </div>
         </div>
       ),
@@ -338,7 +369,7 @@ function RetirementStory({ calc }) {
     phases.push({
       key: "p2",
       age: coasted ? `Age ${myAge} → ${retireAge}` : `Age ${coastAge} → ${retireAge}`,
-      title: coasted ? "Already coasting — keep working" : "Stop VWRA contributions — keep working",
+      title: coasted ? "Already coasting — keep working" : "Stop investing — keep working",
       color: C.teal,
       bg: C.tealFaint,
       border: C.tealBorder,
@@ -347,7 +378,7 @@ function RetirementStory({ calc }) {
           <div style={{ fontSize: 13, color: C.dark, fontFamily: "DM Sans", lineHeight: 1.65, marginBottom: 12 }}>
             {coasted
               ? `Your portfolio is already large enough to reach ${fmt(fi)} by retirement on its own. You don't need to add to it.`
-              : `Stop putting money into VWRA. Your ${fmt(coast)} portfolio compounds at 7% untouched and reaches ${fmt(fi)} by age ${retireAge}.`
+              : `Stop putting money into your portfolio. Your ${fmt(coast)} portfolio compounds untouched and reaches ${fmt(fi)} by age ${retireAge}.`
             } You're still working — your salary covers all living expenses.
           </div>
           <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6, background: C.white, borderRadius: 8, padding: "10px 12px" }}>
@@ -403,16 +434,22 @@ function RetirementStory({ calc }) {
   phases.push({
     key: "p4",
     age: `Age ${retireAge} → 65`,
-    title: "You retire. Three income sources.",
+    title: cpfFullyCovered ? "You retire." : "You retire. Two income sources.",
     color: C.amber,
     bg: C.amberFaint,
     border: C.amberBorder,
     content: (
       <div>
         <div style={{ fontSize: 13, color: C.dark, fontFamily: "DM Sans", lineHeight: 1.65, marginBottom: 16 }}>
-          You quit work. CPF LIFE hasn't started yet — it begins at 65. Your income during this period comes from your portfolio and your CPF cash.
+          You quit work. CPF LIFE hasn't started yet — it begins at 65.
+          {cpfFullyCovered
+            ? " Your CPF will fully cover your spending from 65, so you only need to bridge this gap from your CPF cash."
+            : " Your income comes from your portfolio and your CPF cash."
+          }
         </div>
-        <IncomeRow label="Investment portfolio (VWRA)" amount={fmtMo(portfolioDrawdown)} color={C.teal} note={`4% withdrawal on ${fmt(fi)} portfolio`} />
+        {!cpfFullyCovered && portfolioDrawdown > 0 && (
+          <IncomeRow label="Investment portfolio" amount={fmtMo(portfolioDrawdown)} color={C.teal} note={`4% SWR on your ${fmt(fi)} retirement target`} />
+        )}
         <IncomeRow
           label="CPF cash (from age 55 excess)"
           amount={fmtMo(cpfCashMonthly)}
@@ -421,8 +458,8 @@ function RetirementStory({ calc }) {
         />
         <IncomeTotal amount={totalAt58} target={spend} />
         <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6, background: C.white, borderRadius: 8, padding: "10px 12px", marginTop: 12 }}>
-          💡 The CPF cash draw shown above assumes you spread it evenly over the {Math.max(0, 65 - retireAge)} years before CPF LIFE starts. You can draw more or less in any given year — it's your money.
-          {totalAt58 < spend && ` Note: the total of ${fmtMo(totalAt58)} is ${fmtMo(spend - totalAt58)} short of your target. Consider increasing portfolio contributions or adjusting your retirement spending target.`}
+          💡 The CPF cash draw assumes you spread it evenly over {Math.max(0, 65 - retireAge)} years. You can draw more or less in any year — it's your money.
+          {totalAt58 < spend && ` Note: the total of ${fmtMo(totalAt58)} is ${fmtMo(spend - totalAt58)} short of your target. Consider adjusting your retirement spending or pushing your retirement age later.`}
         </div>
       </div>
     ),
@@ -445,7 +482,7 @@ function RetirementStory({ calc }) {
         {partner && <IncomeRow label={`Your CPF LIFE`} amount={fmtMo(myM)} color={C.teal} note="monthly for life" />}
         {partner && <IncomeRow label={`Partner's CPF LIFE`} amount={fmtMo(parM)} color={C.teal} note="monthly for life" />}
         {!partner && <IncomeRow label="CPF LIFE" amount={fmtMo(myM)} color={C.teal} note="monthly for life, guaranteed" />}
-        {!cpfFullyCovered && <IncomeRow label="Investment portfolio (VWRA)" amount={fmtMo(portfolioDrawdown)} color={C.teal} note={`4% withdrawal on ${fmt(fi)} portfolio`} />}
+        {!cpfFullyCovered && <IncomeRow label="Investment portfolio" amount={fmtMo(portfolioDrawdown)} color={C.teal} note={`4% SWR on your ${fmt(fi)} retirement target`} />}
         <IncomeTotal amount={totalAt65} target={spend} />
         {cpfFullyCovered && (
           <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6, background: C.white, borderRadius: 8, padding: "10px 12px", marginTop: 12 }}>
@@ -730,10 +767,10 @@ export default function App() {
 
             <Card title="Your Portfolio" accent={C.teal}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
-                <Field label="Current Invested Assets" hint="ETFs, stocks, other investments. Not CPF or property."><Num value={assets} onChange={setAssets} step={5000} /></Field>
-                <Field label="Monthly Contributions" hint="What you put into your portfolio each month — separate from CPF."><Num value={contrib} onChange={setContrib} step={500} /></Field>
+                <Field label="Current Invested Assets" hint="ETFs, stocks, unit trusts — not CPF or property. Affects your coast age and chart."><Num value={assets} onChange={setAssets} step={5000} /></Field>
+                <Field label="Monthly Contributions" hint="What you invest each month — separate from CPF. Affects how quickly you reach CoastFIRE."><Num value={contrib} onChange={setContrib} step={500} /></Field>
               </div>
-              <Field label={partner ? "Household Spending in Retirement" : "Monthly Spending in Retirement"} hint="How much you want to spend per month in retirement, in today's dollars.">
+              <Field label={partner ? "Household Spending in Retirement" : "Monthly Spending in Retirement"} hint="Your target monthly spending in retirement, in today's dollars. This drives your FI number and portfolio withdrawal amount.">
                 <Num value={spend} onChange={setSpend} step={500} />
               </Field>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, alignItems: "end" }}>
@@ -875,7 +912,7 @@ export default function App() {
                             <div style={{ fontSize: 20, fontFamily: "Cormorant Garamond, serif", fontWeight: 600, color: calc.retireTooEarly ? "#FF9E6D" : "#9EFCF5", lineHeight: 1 }}>
                               {calc.coasted ? `Age ${calc.primary} (now)` : calc.coastAge ? `Age ${calc.coastAge}` : "Beyond projection"}
                             </div>
-                            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 4 }}>when you can stop VWRA contributions</div>
+                            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "DM Sans", marginTop: 4 }}>when you can stop investing</div>
                           </div>
                         </Grid2>
                       </div>
