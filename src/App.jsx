@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   ComposedChart, Area, Line, XAxis, YAxis,
   CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine
@@ -289,8 +289,8 @@ function RsPicker({ value, onChange }) {
   );
 }
 const rsDesc = {
-  brs: "BRS (2026): S$110,200. Requires pledging a Singapore property with lease lasting to age 95. Estimated CPF LIFE ~S$950/mo.",
-  frs: "FRS (2026): S$220,400. Standard target, no property pledge needed. Estimated CPF LIFE ~S$1,780/mo.",
+  brs: "BRS (2026): S$110,200. Only available if you own a Singapore property with a remaining lease of at least 95 years, which CPF uses as additional security. Estimated CPF LIFE ~S$950/mo.",
+  frs: "FRS (2026): S$220,400. Standard target for most people. Estimated CPF LIFE ~S$1,780/mo.",
   ers: "ERS (2026): S$440,800. Voluntary top-up after age 55 for maximum payout. Estimated CPF LIFE ~S$3,300–3,400/mo.",
 };
 
@@ -459,7 +459,6 @@ function RetirementStory({ calc }) {
         <IncomeTotal amount={totalAt58} target={spend} />
         <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6, background: C.white, borderRadius: 8, padding: "10px 12px", marginTop: 12 }}>
           💡 The CPF cash draw assumes you spread it evenly over {Math.max(0, 65 - retireAge)} years. You can draw more or less in any year — it's your money.
-          {totalAt58 < spend && ` Note: the total of ${fmtMo(totalAt58)} is ${fmtMo(spend - totalAt58)} short of your target. Consider adjusting your retirement spending or pushing your retirement age later.`}
         </div>
       </div>
     ),
@@ -564,6 +563,8 @@ export default function App() {
   const removeKid = i  => setKids(k => k.filter((_, j) => j !== i));
   const editKid   = (i, f, v) => setKids(k => k.map((c, j) => j === i ? { ...c, [f]: v } : c));
 
+  const [chartView, setChartView] = useState("table"); // "chart" | "table"
+
   const calc = useMemo(() => {
     const nomR = ret / 100;
     const infR = inf / 100;
@@ -586,28 +587,63 @@ export default function App() {
     const cpfFullyCovered = cpfMonthly >= spend;
 
     const portNeeded = Math.max(0, spend * 12 - cpfMonthly * 12);
-    const fi    = portNeeded / swrD;
-    const coast = fi / Math.pow(1 + nomR, yToR);
+    const fi = portNeeded / swrD;
 
     const edus = kids.map(k => {
       const yr = Math.max(0, k.uniAge - k.age);
+      const ageAtUni = safeMe + yr;
       const countryData = UNI_DATA[k.country] || UNI_DATA.singapore;
       const baseCost = k.customCost != null
         ? k.customCost
         : (countryData.fields[k.field]?.cost || 40000);
       const eduInfR = countryData.eduInflation;
-      return { yr, amt: baseCost * Math.pow(1 + eduInfR, yr), baseCost, country: k.country, field: k.field };
+      const inflatedAmt = baseCost * Math.pow(1 + eduInfR, yr);
+
+      // Determine funding source:
+      // - Singapore local: CPF OA can be used directly → no portfolio hit
+      // - Overseas, parent age at uni >= 55: use withdrawable CPF cash → reduces bridge fund
+      // - Overseas, parent age at uni < 55: must come from investment portfolio
+      let fundingSource;
+      if (k.country === "singapore") {
+        fundingSource = "cpf_oa"; // paid from OA, no portfolio impact
+      } else if (ageAtUni >= 55) {
+        fundingSource = "cpf_cash"; // paid from withdrawable CPF excess at 55
+      } else {
+        fundingSource = "portfolio"; // must come from investments
+      }
+
+      return { yr, amt: inflatedAmt, baseCost, country: k.country, field: k.field, fundingSource, ageAtUni };
     });
+
+    // Only portfolio-funded edu costs affect the investment calculation
+    const portEdus = edus.filter(e => e.fundingSource === "portfolio");
+    // CPF cash edu costs reduce the withdrawable amount at 55
+    const cpfCashEduTotal = edus
+      .filter(e => e.fundingSource === "cpf_cash")
+      .reduce((sum, e) => sum + e.amt, 0);
+
+    // Coast target at year y: FI discounted back + remaining portfolio edu costs discounted back
+    function coastTargetAtYear(y) {
+      if (fi === 0) return 0;
+      const fiPart = fi / Math.pow(1 + nomR, yToR - y);
+      const eduPart = portEdus
+        .filter(e => e.yr > y && e.yr <= yToR)
+        .reduce((sum, e) => sum + e.amt / Math.pow(1 + nomR, e.yr - y), 0);
+      return fiPart + eduPart;
+    }
+
+    const coast = coastTargetAtYear(0);
 
     const chart = [];
     let port = assets, coastYear = null;
     for (let y = 0; y <= Math.max(yToR + 5, 40); y++) {
       if (y > 0) {
         port = port * (1 + nomR) + contrib * 12;
-        edus.filter(e => e.yr === y).forEach(e => { port -= e.amt; });
+        // Only deduct portfolio-funded edu costs from portfolio
+        portEdus.filter(e => e.yr === y).forEach(e => { port -= e.amt; });
         port = Math.max(0, port);
       }
-      const target = y >= yToR ? fi : (fi > 0 ? fi / Math.pow(1 + nomR, yToR - y) : 0);
+      const target = y >= yToR ? fi : coastTargetAtYear(y);
       if (coastYear === null && (fi === 0 || port >= target)) coastYear = y;
       chart.push({ age: primary + y, portfolio: Math.round(port), target: Math.round(target) });
       if (y >= yToR && port >= fi * 1.1) break;
@@ -616,10 +652,41 @@ export default function App() {
     const coastAge = coastYear !== null ? primary + coastYear : null;
     const retireTooEarly = !cpfFullyCovered && coastAge !== null && retireAge < coastAge;
 
-    // Withdrawable CPF cash: grow from 55 to retirement age at OA rate
+    // Withdrawable CPF cash: reduce by any overseas edu costs paid after 55
     const yrsFrom55toRetire = Math.max(0, retireAge - 55);
-    const withdrawable58 = myProj.withdrawable55 * Math.pow(1 + 0.025, yrsFrom55toRetire);
+    const withdrawable55Net = Math.max(0, myProj.withdrawable55 - cpfCashEduTotal);
+    const withdrawable58 = withdrawable55Net * Math.pow(1 + 0.025, yrsFrom55toRetire);
     const portfolioDrawdown = fi > 0 ? Math.round((fi * swrD) / 12) : 0;
+
+    // Detect portfolio shortfalls: edu costs that exceed portfolio value at time of payment
+    let projPort = assets;
+    const eduShortfalls = [];
+    for (let y = 0; y <= Math.max(yToR + 5, 40); y++) {
+      if (y > 0) {
+        projPort = projPort * (1 + nomR) + contrib * 12;
+        portEdus.filter(e => e.yr === y).forEach(e => {
+          if (e.amt > projPort) {
+            eduShortfalls.push({
+              age: primary + y,
+              cost: Math.round(e.amt),
+              portfolioAt: Math.round(projPort),
+              shortfall: Math.round(e.amt - projPort),
+              country: e.country,
+            });
+          }
+          projPort = Math.max(0, projPort - e.amt);
+        });
+      }
+    }
+
+    // Bridge gap: income during retire-to-65 vs spending target
+    const bridgeMonthly65 = Math.max(0, 65 - retireAge) > 0
+      ? Math.round(withdrawable58 / (Math.max(0, 65 - retireAge) * 12))
+      : 0;
+    const bridgeTotalMonthly = portfolioDrawdown + bridgeMonthly65;
+    const bridgeShortfall = !cpfFullyCovered && bridgeTotalMonthly < spend * 0.9
+      ? Math.round(spend - bridgeTotalMonthly)
+      : 0;
 
     return {
       fi, coast,
@@ -627,17 +694,20 @@ export default function App() {
       coasted: assets >= coast || fi === 0,
       cpfFullyCovered,
       coastAge, retireTooEarly,
+      eduShortfalls,
+      bridgeShortfall,
       chart, myM, parM, cpfMonthly,
-      portNeeded, primary, edus,
+      portNeeded, primary,
+      edus,
+      portEdus,
+      cpfCashEduTotal,
       rsLabel: { brs: "BRS", frs: "FRS", ers: "ERS" }[myRs],
       spend, contrib, mySalary,
       myProj,
       withdrawable55: myProj.withdrawable55,
       withdrawable58,
       portfolioDrawdown,
-      bridgeMonthly: Math.max(0, 65 - retireAge) > 0
-        ? Math.round(withdrawable58 / (Math.max(0, 65 - retireAge) * 12))
-        : 0,
+      bridgeMonthly: bridgeMonthly65,
       myAge: safeMe, retireAge, partner,
     };
   }, [myAge, partner, retireAge, mySalary, assets, contrib, spend, ret, inf, swr, mySA, myOA, myRs, kids]);
@@ -692,7 +762,7 @@ export default function App() {
               </div>
             </Card>
 
-            <Card title="CPF Balances" subtitle="Log into cpf.gov.sg → My Statement for exact figures. For OA, exclude any amount pledged to your mortgage." accent="#14A7AD">
+            <Card title="CPF Balances" subtitle="Log into cpf.gov.sg → My Statement for exact figures. For OA, only enter what is still sitting as cash — not what has already been used for your flat." accent="#14A7AD">
               <div style={{ fontSize: 12, fontWeight: 600, color: C.mid, fontFamily: "DM Sans", marginBottom: 10 }}>Your CPF — Age {myAge}</div>
               <Field label="Monthly Gross Salary" hint="Used to project CPF contributions between now and age 55. Capped at S$8,000. Both your share and your employer's share are included.">
                 <Num value={mySalary} onChange={setMySalary} step={500} min={0} />
@@ -716,7 +786,7 @@ export default function App() {
               )}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
                 <Field label="SA Balance" hint="Earns 4% p.a. until age 55, then transfers to your RA."><Num value={mySA} onChange={setMySA} step={5000} /></Field>
-                <Field label="OA Balance" hint="Earns 2.5% p.a. Exclude any amount pledged to your HDB mortgage."><Num value={myOA} onChange={setMyOA} step={5000} /></Field>
+                <Field label="OA Balance" hint="Earns 2.5% p.a. If you used CPF to buy your flat, only enter what is still sitting as cash in your OA — not the amount already used for housing."><Num value={myOA} onChange={setMyOA} step={5000} /></Field>
               </div>
               <Field label="Retirement Sum Target" hint="Determines how much is ring-fenced for CPF LIFE at 55 and how large your monthly payout will be.">
                 <RsPicker value={myRs} onChange={setMyRs} />
@@ -826,6 +896,33 @@ export default function App() {
                       <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.55, marginBottom: 10 }}>
                         <span style={{ fontWeight: 600, color: C.dark }}>{countryData.livingNote}</span> {countryData.label} degrees inflate at {(countryData.eduInflation * 100).toFixed(1)}% p.a. In {yrsToUni} year{yrsToUni !== 1 ? "s" : ""}, today's {fmt(baseCost)} becomes <strong style={{ color: C.red }}>{fmt(inflatedCost)}</strong>.
                       </div>
+                      {/* Funding source tag */}
+                      {(() => {
+                        const ageAtUni = myAge + yrsToUni;
+                        let tag, tagColor, tagBg, explanation;
+                        if (k.country === "singapore") {
+                          tag = "Paid from CPF OA";
+                          tagColor = C.teal;
+                          tagBg = C.tealFaint;
+                          explanation = "Singapore tuition can be paid directly from your CPF Ordinary Account. This doesn't affect your investment portfolio.";
+                        } else if (ageAtUni >= 55) {
+                          tag = "Paid from CPF cash (age 55 withdrawal)";
+                          tagColor = C.blue;
+                          tagBg = C.blueFaint;
+                          explanation = `You'll be ${ageAtUni} when your child starts uni — after your CPF withdrawal at 55. The cost is funded from your withdrawable CPF cash (excess above ${calc?.rsLabel || "FRS"}), not your investment portfolio. This reduces your bridge fund between retirement and age 65.`;
+                        } else {
+                          tag = "Paid from investment portfolio";
+                          tagColor = C.amber;
+                          tagBg = C.amberFaint;
+                          explanation = `You'll be ${ageAtUni} when your child starts uni — before your CPF withdrawal at 55. CPF can't be used for overseas fees before 55, so this cost hits your investment portfolio directly.`;
+                        }
+                        return (
+                          <div style={{ background: tagBg, borderRadius: 8, padding: "10px 12px", marginBottom: 10 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: tagColor, fontFamily: "DM Sans", marginBottom: 4 }}>{tag}</div>
+                            <div style={{ fontSize: 11, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.55 }}>{explanation}</div>
+                          </div>
+                        );
+                      })()}
                       <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
                         <Field label="Override cost (optional)" hint="Leave blank to use the estimate above.">
                           <Num value={k.customCost != null ? k.customCost : baseCost} onChange={v => editKid(i, "customCost", v)} step={5000} />
@@ -863,16 +960,41 @@ export default function App() {
                     You want to retire at {retireAge}, but you won't hit CoastFIRE until age {calc.coastAge}. To fix this: increase monthly contributions, lower your spending target, or push your retirement age to {calc.coastAge} or later.
                   </AlertBox>
                 )}
+                {calc.bridgeShortfall > 0 && (
+                  <div style={{ background: C.redFaint, border: `2px solid ${C.red}`, borderRadius: 12, padding: "16px 18px", marginBottom: 12 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: C.red, fontFamily: "DM Sans", marginBottom: 8 }}>
+                      ⚠️ Income gap between retirement and age 65
+                    </div>
+                    <div style={{ fontSize: 13, color: C.dark, fontFamily: "DM Sans", lineHeight: 1.65, marginBottom: 12 }}>
+                      Between age {retireAge} and 65 (before CPF LIFE starts), your projected income is <strong>{fmtMo(calc.portfolioDrawdown + calc.bridgeMonthly)}</strong> — <strong style={{ color: C.red }}>{fmtMo(calc.bridgeShortfall)} short</strong> of your S${Math.round(calc.spend).toLocaleString()}/mo target.
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 12 }}>
+                      {[
+                        { label: "Portfolio income", value: fmtMo(calc.portfolioDrawdown), color: C.teal },
+                        { label: "CPF cash draw", value: fmtMo(calc.bridgeMonthly), color: C.blue },
+                        { label: "Monthly shortfall", value: fmtMo(calc.bridgeShortfall), color: C.red },
+                      ].map((s, i) => (
+                        <div key={i} style={{ background: C.white, borderRadius: 8, padding: "10px 12px", border: `1px solid ${C.border}` }}>
+                          <div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", marginBottom: 4 }}>{s.label}</div>
+                          <div style={{ fontSize: 15, fontWeight: 700, color: s.color, fontFamily: "DM Sans" }}>{s.value}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", lineHeight: 1.6 }}>
+                      To fix this: <strong>retire later</strong> (more portfolio growth and CPF cash accumulation), <strong>increase contributions</strong> now to build a larger portfolio, or <strong>lower your retirement spending target</strong>. Once CPF LIFE begins at 65, your income covers the full target.
+                    </div>
+                  </div>
+                )}
                 {calc.cpfFullyCovered && (
                   <AlertBox color={C.teal} borderColor={C.tealBorder} bg={C.tealFaint} icon="✅" title="CPF LIFE covers your full retirement spending">
                     Your CPF LIFE payout ({fmtMo(calc.cpfMonthly)}) already covers your target of {fmtMo(spend)}. Any investing you do is a bonus on top.
                   </AlertBox>
                 )}
-                {partner && !calc.cpfFullyCovered && (
-                  <AlertBox color={C.amber} borderColor={C.amberBorder} bg={C.amberFaint} icon="ℹ️" title="How partner CPF is calculated">
-                    Each partner's CPF LIFE payout is calculated separately and combined as a household income floor.
+                {calc.eduShortfalls && calc.eduShortfalls.length > 0 && calc.eduShortfalls.map((s, i) => (
+                  <AlertBox key={i} color={C.red} borderColor={C.redBorder} bg={C.redFaint} icon="🚨" title={`Education cost exceeds portfolio at age ${s.age}`}>
+                    Your portfolio is projected to be <strong>{fmt(s.portfolioAt)}</strong> when this education bill hits, but the cost is <strong>{fmt(s.cost)}</strong>. You're <strong>{fmt(s.shortfall)}</strong> short. Options: increase monthly contributions now, choose a less expensive destination or field, or plan to fund part of the cost from other sources (savings, CPF cash, or a combination).
                   </AlertBox>
-                )}
+                ))}
 
                 <div style={{ background: calc.coasted ? C.teal : C.dark, borderRadius: 16, padding: "22px 20px", marginBottom: 12, transition: "background 0.4s" }}>
                   <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans", color: "rgba(255,255,255,0.5)", marginBottom: 16 }}>
@@ -934,30 +1056,171 @@ export default function App() {
                 <RetirementStory calc={calc} />
 
                 <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 12, padding: "20px 14px 14px", marginBottom: 20 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: C.mid, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans", marginBottom: 6 }}>Portfolio vs Coast Target</div>
-                  <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", marginBottom: 16, lineHeight: 1.5 }}>
-                    Teal area = your portfolio. Amber dashed line = minimum needed at each age to coast to your FI number. Dips are education costs hitting the portfolio.
-                  </div>
-                  <ResponsiveContainer width="100%" height={220}>
-                    <ComposedChart data={calc.chart} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F0EDE7" />
-                      <XAxis dataKey="age" tick={{ fontSize: 10, fontFamily: "DM Sans", fill: C.mid }} tickLine={false} axisLine={false} />
-                      <YAxis tickFormatter={v => fmt(v)} tick={{ fontSize: 9, fontFamily: "DM Sans", fill: C.mid }} tickLine={false} axisLine={false} width={52} />
-                      <Tooltip content={<ChartTip />} />
-                      <Area type="monotone" dataKey="portfolio" name="Portfolio" stroke={C.teal} fill={C.tealFaint} strokeWidth={2.5} dot={false} />
-                      <Line type="monotone" dataKey="target" name="Coast Target" stroke={C.amber} strokeWidth={2} strokeDasharray="5 3" dot={false} />
-                      {calc.coastAge && (
-                        <ReferenceLine x={calc.coastAge} stroke={C.teal} strokeDasharray="4 3"
-                          label={{ value: "Coast ✓", position: "top", fontSize: 10, fill: C.teal, fontFamily: "DM Sans" }}
-                        />
-                      )}
-                      {calc.edus.map((e, i) => e.yr > 0 && (
-                        <ReferenceLine key={i} x={calc.primary + e.yr} stroke={C.amber} strokeDasharray="2 4" opacity={0.5}
-                          label={{ value: "Uni", position: "insideTopRight", fontSize: 9, fill: C.amber, fontFamily: "DM Sans" }}
-                        />
+                  {/* Header + toggle */}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: C.mid, letterSpacing: "0.12em", textTransform: "uppercase", fontFamily: "DM Sans" }}>Portfolio Projection</div>
+                    <div style={{ display: "inline-flex", background: C.bg, borderRadius: 8, padding: 3, border: `1px solid ${C.border}` }}>
+                      {["table", "chart"].map(v => (
+                        <button key={v} onClick={() => setChartView(v)} style={{
+                          padding: "5px 14px", borderRadius: 6, border: "none", cursor: "pointer",
+                          fontSize: 11, fontWeight: 600, fontFamily: "DM Sans",
+                          background: chartView === v ? C.teal : "transparent",
+                          color: chartView === v ? "#fff" : C.mid,
+                          transition: "all 0.15s",
+                        }}>
+                          {v === "chart" ? "📈 Chart" : "📋 Table"}
+                        </button>
                       ))}
-                    </ComposedChart>
-                  </ResponsiveContainer>
+                    </div>
+                  </div>
+
+                  {chartView === "chart" ? (
+                    <>
+                      <div style={{ fontSize: 12, color: C.mid, fontFamily: "DM Sans", marginBottom: 16, lineHeight: 1.5 }}>
+                        Teal area = your portfolio. Amber dashed line = minimum needed at each age to coast to your FI number. Dips are education costs hitting the portfolio.
+                      </div>
+                      <ResponsiveContainer width="100%" height={220}>
+                        <ComposedChart data={calc.chart} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#F0EDE7" />
+                          <XAxis dataKey="age" tick={{ fontSize: 10, fontFamily: "DM Sans", fill: C.mid }} tickLine={false} axisLine={false} />
+                          <YAxis tickFormatter={v => fmt(v)} tick={{ fontSize: 9, fontFamily: "DM Sans", fill: C.mid }} tickLine={false} axisLine={false} width={52} />
+                          <Tooltip content={<ChartTip />} />
+                          <Area type="monotone" dataKey="portfolio" name="Portfolio" stroke={C.teal} fill={C.tealFaint} strokeWidth={2.5} dot={false} />
+                          <Line type="monotone" dataKey="target" name="Coast Target" stroke={C.amber} strokeWidth={2} strokeDasharray="5 3" dot={false} />
+                          {calc.coastAge && (
+                            <ReferenceLine x={calc.coastAge} stroke={C.teal} strokeDasharray="4 3"
+                              label={{ value: "Coast ✓", position: "top", fontSize: 10, fill: C.teal, fontFamily: "DM Sans" }}
+                            />
+                          )}
+                          {calc.edus.map((e, i) => e.yr > 0 && (
+                            <ReferenceLine key={i} x={calc.primary + e.yr}
+                              stroke={e.fundingSource === "portfolio" ? C.amber : e.fundingSource === "cpf_cash" ? C.blue : C.teal}
+                              strokeDasharray="2 4" opacity={0.6}
+                              label={{ value: e.fundingSource === "portfolio" ? "Uni↓" : e.fundingSource === "cpf_cash" ? "Uni(CPF)" : "Uni(OA)", position: "insideTopRight", fontSize: 9, fill: e.fundingSource === "portfolio" ? C.amber : C.blue, fontFamily: "DM Sans" }}
+                            />
+                          ))}
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </>
+                  ) : (
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, fontFamily: "DM Sans" }}>
+                        <thead>
+                          <tr>
+                            <th style={{ padding: "9px 10px", background: "#4A5568", color: "#fff", textAlign: "center", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Age</th>
+                            <th style={{ padding: "9px 10px", background: "#4A5568", color: "#fff", textAlign: "right", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Contributions</th>
+                            <th style={{ padding: "9px 10px", background: "#4A5568", color: "#fff", textAlign: "right", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Returns</th>
+                            <th style={{ padding: "9px 10px", background: "#4A5568", color: "#fff", textAlign: "right", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Edu Cost</th>
+                            <th style={{ padding: "9px 10px", background: "#3B82F6", color: "#fff", textAlign: "right", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Total Invested</th>
+                            <th style={{ padding: "9px 10px", background: C.amber,   color: "#fff", textAlign: "right", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Accrued Returns</th>
+                            <th style={{ padding: "9px 10px", background: "#22863A", color: "#fff", textAlign: "right", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>Balance</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(() => {
+                            const nomR = ret / 100;
+                            const rows = [];
+                            let port = assets;
+                            let totalInvested = assets;
+                            let totalReturns = 0;
+                            let coastedFlag = calc.coasted;
+
+                            for (let i = 0; i < calc.chart.length; i++) {
+                              const age = calc.chart[i].age;
+                              let yearContribs = 0, yearReturns = 0, yearEdu = 0;
+
+                              if (i > 0) {
+                                const prevBal = rows[i - 1].balance;
+                                yearContribs = coastedFlag ? 0 : contrib * 12;
+                                yearReturns = Math.round(prevBal * nomR);
+                                const eduHits = (calc.portEdus || []).filter(e => e.yr === i);
+                                yearEdu = Math.round(eduHits.reduce((s, e) => s + e.amt, 0));
+                                port = Math.max(0, prevBal + yearContribs + yearReturns - yearEdu);
+                                totalInvested = Math.max(0, totalInvested + yearContribs - yearEdu);
+                                totalReturns += yearReturns;
+                              }
+
+                              const isCoastYear = calc.coastAge === age;
+                              const isRetireYear = retireAge === age;
+                              if (isCoastYear) coastedFlag = true;
+
+                              rows.push({
+                                age, yearContribs, yearReturns, yearEdu,
+                                totalInvested,
+                                totalReturns,
+                                balance: i === 0 ? assets : port,
+                                isCoastYear, isRetireYear,
+                              });
+                            }
+
+                            // Find first wipeout row index, truncate there
+                            const wipeoutIdx = rows.findIndex(r => r.balance === 0 && r.yearEdu > 0);
+                            const visibleRows = wipeoutIdx >= 0 ? rows.slice(0, wipeoutIdx + 1) : rows;
+
+                            return visibleRows.map((r, i) => {
+                              const prevBal = i > 0 ? visibleRows[i - 1].balance : null;
+                              const change = prevBal !== null ? r.balance - prevBal : null;
+                              const isWipeout = r.balance === 0 && r.yearEdu > 0;
+                              const rowBg = isWipeout ? C.redFaint : r.isCoastYear ? "#EBF8F5" : r.isRetireYear ? C.amberFaint : i % 2 === 0 ? C.white : "#F8F7F5";
+                              const labelColor = isWipeout ? C.red : r.isCoastYear ? C.teal : r.isRetireYear ? C.amber : C.dark;
+                              const bold = isWipeout || r.isCoastYear || r.isRetireYear;
+
+                              return (
+                                <React.Fragment key={i}>
+                                  <tr style={{ background: rowBg }}>
+                                    <td style={{ padding: "7px 10px", textAlign: "center", borderBottom: `1px solid ${C.border}`, fontWeight: bold ? 700 : 600, color: labelColor, whiteSpace: "nowrap" }}>
+                                      {r.age}{r.isCoastYear ? " 🎯" : r.isRetireYear ? " 🏖️" : isWipeout ? " 🚨" : ""}
+                                    </td>
+                                    <td style={{ padding: "7px 10px", textAlign: "right", borderBottom: `1px solid ${C.border}`, color: C.mid }}>
+                                      {i === 0 ? fmt(assets) : r.yearContribs > 0 ? fmt(r.yearContribs) : "—"}
+                                    </td>
+                                    <td style={{ padding: "7px 10px", textAlign: "right", borderBottom: `1px solid ${C.border}`, color: C.mid }}>
+                                      {i === 0 ? "—" : fmt(r.yearReturns)}
+                                    </td>
+                                    <td style={{ padding: "7px 10px", textAlign: "right", borderBottom: `1px solid ${C.border}`, color: r.yearEdu > 0 ? C.red : C.light }}>
+                                      {r.yearEdu > 0 ? `−${fmt(r.yearEdu)}` : "—"}
+                                    </td>
+                                    <td style={{ padding: "7px 10px", textAlign: "right", borderBottom: `1px solid ${C.border}`, color: "#2563EB", fontWeight: 600 }}>
+                                      {fmt(r.totalInvested)}
+                                    </td>
+                                    <td style={{ padding: "7px 10px", textAlign: "right", borderBottom: `1px solid ${C.border}`, color: C.amber, fontWeight: 600 }}>
+                                      {i === 0 ? "—" : fmt(r.totalReturns)}
+                                    </td>
+                                    <td style={{ padding: "7px 10px", textAlign: "right", borderBottom: `1px solid ${C.border}` }}>
+                                      <div style={{ fontWeight: 700, color: isWipeout ? C.red : "#22863A" }}>{fmt(r.balance)}</div>
+                                      {change !== null && !isWipeout && (
+                                        <div style={{ fontSize: 10, color: change >= 0 ? C.teal : C.red, fontWeight: 400 }}>
+                                          {change >= 0 ? "+" : ""}{fmt(change)}
+                                        </div>
+                                      )}
+                                      {isWipeout && (
+                                        <div style={{ fontSize: 10, color: C.red, fontWeight: 700 }}>−{fmt(Math.abs(change))}</div>
+                                      )}
+                                    </td>
+                                  </tr>
+                                  {isWipeout && (
+                                    <tr>
+                                      <td colSpan={7} style={{ padding: "14px 16px", background: C.redFaint, borderBottom: `2px solid ${C.redBorder}` }}>
+                                        <div style={{ fontSize: 12, fontWeight: 700, color: C.red, fontFamily: "DM Sans", marginBottom: 4 }}>
+                                          🚨 Education cost exceeds portfolio — projection stops here
+                                        </div>
+                                        <div style={{ fontSize: 11, color: C.dark, fontFamily: "DM Sans", lineHeight: 1.6 }}>
+                                          Your portfolio of <strong>{fmt(prevBal)}</strong> at age {r.age} cannot cover the <strong>{fmt(r.yearEdu)}</strong> education bill. You're <strong>{fmt(r.yearEdu - (prevBal || 0))}</strong> short. Increase contributions, choose a different destination or field, or plan to supplement from savings or CPF cash.
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )}
+                                </React.Fragment>
+                              );
+                            });
+                          })()}
+                        </tbody>
+                      </table>
+                      <div style={{ fontSize: 10, color: C.mid, fontFamily: "DM Sans", padding: "10px 4px 0", lineHeight: 1.7 }}>
+                        Contributions stop at 🎯 CoastFIRE age. Edu costs shown are portfolio-funded only — local uni and overseas uni costs after your age 55 are paid from CPF. Returns calculated on start-of-year balance.
+                      </div>
+                    </div>
+                  )}
                 </div>
               </>
             )}
